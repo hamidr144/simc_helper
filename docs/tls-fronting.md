@@ -1,17 +1,14 @@
 # TLS fronting — external host infrastructure
 
-Status: **not part of this project** (since 2026-10-16, task `t_6da4607e`) · Owner: devops
+Status: **not part of this project** · Owner: devops
 
 The stack serves **plain HTTP on `127.0.0.1:8000`** (knobs: `MASTER_BIND`,
 `PORT`). TLS termination and domain routing are **host infrastructure, not
 part of this project**: `docker compose up -d` must work with zero config and
-no TLS/domain dependency. The in-compose Caddy service and `deploy/caddy/`
-were removed in `t_6da4607e`. On the operator's host the front lives at
-`~/Hermes-work/infra/caddy/` (own compose project + cert volumes, host-owned).
-
-History: `t_d034f7e9` (2026-10-14, audit HIGH-2 — cleartext WAN HTTP) shipped
-a Caddy TLS front inside compose. Coupling a run-with-one-command project to a
-TLS/domain front was the wrong trade; the front moved to host infra.
+no TLS/domain dependency. An earlier in-compose Caddy service was removed —
+coupling a run-with-one-command project to a TLS/domain front was the wrong
+trade; the front lives in a separate host-owned infra checkout (own compose
+project + cert volumes).
 
 ## If you want HTTPS
 
@@ -36,11 +33,11 @@ simc.example.com {
   to the proxy network first.
 - No HSTS until a real (non-self-signed) certificate is in place.
 
-## Serving under a path prefix (t_62ff8faa)
+## Serving under a path prefix
 
 All browser-side URLs are page-relative and page redirects are relative, so
 the app is prefix-agnostic — no base-path config needed. Caddy example
-(Hermes at `/`, simc_helper at `/simc/`):
+(another app at `/`, simc_helper at `/simc/`):
 
 ```caddy
 example.com {
@@ -50,7 +47,7 @@ example.com {
     handle_path /simc/* {
         reverse_proxy 127.0.0.1:8000
     }
-    # ... Hermes at / ...
+    # ... other app at / ...
 }
 ```
 

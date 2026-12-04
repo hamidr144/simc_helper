@@ -11,7 +11,7 @@ The character-setup realm dropdown is populated from a static snapshot of the Wo
 
 `realms.json` is a static snapshot of the retail realm list (EU + US) scraped from `https://everythingwow.com/realms`. The Blizzard Game Data API is dead as of 2026, so this third-party mirror is the source of record.
 
-The **grouped schema below is authoritative** per the amended ruling on motion `t_48640f20` (comment 424 on `t_3b46a74b`); the earlier flat-schema ruling is withdrawn. Do not hand-edit the file and do not accept a regenerated file in any other shape.
+The **grouped schema below is authoritative**. Do not hand-edit the file and do not accept a regenerated file in any other shape.
 
 Top-level keys:
 
@@ -23,7 +23,7 @@ Top-level keys:
 | `counts` | Per-region deduped realm counts, e.g. `{"eu": 267, "us": 246}` |
 | `realms` | Object with exactly two keys, `eu` and `us`, each a list of realm records sorted by name |
 
-Each realm record carries exactly the fields agreed in `t_3b46a74b`:
+Each realm record carries exactly these fields:
 
 ```json
 {
