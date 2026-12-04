@@ -1,5 +1,6 @@
 import os
 import secrets
+import sys
 
 
 def clean_pyinstaller_env():
@@ -10,6 +11,20 @@ def clean_pyinstaller_env():
             env[var] = env[orig]
         elif var in env:
             del env[var]
+    return env
+
+
+def get_clean_env():
+    """Environment for spawning system binaries (simc, git, make, ...).
+
+    Restores the PyInstaller-overridden library paths and strips the bundled
+    interpreter's temp dir from PATH so child processes resolve system
+    libraries and binaries, not the frozen bundle's.
+    """
+    env = clean_pyinstaller_env()
+    if "PATH" in env and sys.prefix in env["PATH"]:
+        paths = env["PATH"].split(os.pathsep)
+        env["PATH"] = os.pathsep.join([p for p in paths if sys.prefix not in p])
     return env
 
 
