@@ -9,9 +9,6 @@
 #   # Start with 3 workers
 #   docker-compose up -d --scale simc-worker=3
 #
-#   # Start with Redis for shared session storage (future)
-#   docker-compose --profile redis up -d
-#
 #   # Stop everything
 #   docker-compose down
 #
@@ -162,22 +159,6 @@ services:
     # Default: run via Python in dev mode
     entrypoint: ["python3", "-m", "src.worker"]
 
-  # -----------------------------------------------------------------------
-  # Optional: Redis — shared state / caching layer (future use)
-  # -----------------------------------------------------------------------
-  # redis:
-  #   image: redis:7-alpine
-  #   restart: unless-stopped
-  #   profiles:
-  #     - redis
-  #   volumes:
-  #     - redis-data:/data
-  #   healthcheck:
-  #     test: ["CMD", "redis-cli", "ping"]
-  #     interval: 10s
-  #     timeout: 3s
-  #     retries: 5
-
 # ---------------------------------------------------------------------------
 # Named volumes
 # ---------------------------------------------------------------------------
@@ -189,6 +170,4 @@ volumes:
   simc-inputs:
     driver: local
   simc-engine:
-    driver: local
-  redis-data:
     driver: local

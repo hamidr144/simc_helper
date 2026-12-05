@@ -123,11 +123,3 @@ def test_docker_compose_healthcheck():
     assert "/health" in compose
 
 
-def test_docker_compose_redis_optional():
-    """The docker-compose.yml should have an optional Redis service (commented out)."""
-    compose = Path("docker-compose.yml").read_text()
-
-    # Redis should be present but commented out with a profiles config
-    assert "redis" in compose.lower()
-    assert "# redis:" in compose  # commented out
-    assert "profiles:" in compose  # enable via --profile
