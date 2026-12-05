@@ -48,16 +48,8 @@ os.makedirs(DATA_DIR, exist_ok=True)
 from src.core.logging import setup_logging  # noqa: E402
 
 logger = setup_logging("worker")
-from src.core.env import clean_pyinstaller_env
+from src.core.env import get_clean_env
 from src.core.env import load_cluster_secret as _load_cluster_secret
-
-
-def get_clean_env():
-    env = clean_pyinstaller_env()
-    if "PATH" in env and sys.prefix in env["PATH"]:
-        paths = env["PATH"].split(os.pathsep)
-        env["PATH"] = os.pathsep.join([p for p in paths if sys.prefix not in p])
-    return env
 
 def load_cluster_secret(role: str) -> str:
     return _load_cluster_secret(role, logger)

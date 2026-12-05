@@ -57,25 +57,11 @@ import sys
 import time
 import webbrowser
 
-
-def get_clean_env():
-    env = os.environ.copy()
-    # PyInstaller sets these, which can break system binaries (symbol lookup errors)
-    for var in ["LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"]:
-        orig = var + "_ORIG"
-        if orig in env:
-            env[var] = env[orig]
-        elif var in env:
-            del env[var]
-
-    # Also ensure the bundled bin path isn't first in PATH
-    if "PATH" in env and sys.prefix in env["PATH"]:
-        # Remove any entries containing the PyInstaller temporary directory
-        paths = env["PATH"].split(os.pathsep)
-        clean_paths = [p for p in paths if sys.prefix not in p]
-        env["PATH"] = os.pathsep.join(clean_paths)
-
-    return env
+try:
+    from src.core.env import get_clean_env
+except ImportError:  # executed as a bare script (src/ not on sys.path)
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    from src.core.env import get_clean_env
 
 try:
     import psutil
