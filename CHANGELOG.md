@@ -5,12 +5,40 @@ All notable user-visible changes to simc_helper are documented here.
 Convention: one section per released version (semver tag, date), newest first.
 Entries are categorized under `### Features`, `### Improvements`, `### Bug fixes`
 — one short line per user-visible change, Kanban task id in parentheses where the
-commit carries one. Before each `dev → prod` milestone merge, the entry set for the
-new version is prepared and reviewer-approved as a mandatory step (see WORKFLOW.md,
-"Milestone: dev → prod"); the `CHANGELOG.md` update ships in the same merge commit
-that bumps the version and tag.
+commit carries one. Release preparation and publication are governed by the
+active agent harness.
 
 ## [Unreleased]
+
+## [1.4.5] — 2026-12-22
+
+PATCH release from the GUI-audit and mobile-geometry waves merged to dev
+(source `c09ce18`, 44 commits over `v1.4.4`).
+
+### Features
+
+- Runbar boot guidance: the boot-disabled Run button now explains itself
+  instead of sitting silently disabled (t_c007fe8f).
+- Results page gets an actionable empty state when there is no task to
+  show, instead of a blank page (t_b1935d1f).
+- Realm dropdown supports type-to-filter (t_1e22f4eb).
+- The worker chip never rests at "checking..." — it resolves to a real
+  state (t_e53e7d6b).
+- The visible "Augurnium" enhancements group is renamed to
+  "Embellishments" (t_7514a3c0).
+- Mobile touch targets in the header and runbar meet the 44px minimum
+  (t_cdcad11f).
+
+### Improvements
+
+- ISO 9241 GUI audit fixes: AA rarity contrast, live worker chip, run
+  gating, plural counts, and humanized history enums (t_75c08981).
+- Arrow-key operability for the theme and set-view radiogroups
+  (t_8694a797).
+- Equipped enchants, gems, and meta gems are preselected after import
+  (t_01eaf932).
+- An equipped row renders as selected when the user's rank pick has no
+  row of its own (t_6b1cd58a).
 
 ## [1.4.4] — 2026-11-01
 

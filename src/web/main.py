@@ -277,7 +277,6 @@ class WowheadUpgradesResponse(BaseModel):
     gear_upgrades: Dict[str, Dict[str, WowheadUpgradeInfo]]
     two_handed: Dict[str, List[str]] = {}
     qualities: Dict[str, Dict[str, int]] = {}
-    errors: List[str]
 
 
 class GenerateSimcResponse(BaseModel):
@@ -513,6 +512,10 @@ wowhead_name_cache: Dict[str, Optional[tuple]] = {}
 # t_1699829f: (inventorySlot id, display name) per bare Wowhead item id, for
 # the tooltip preview's Add-by-ID slot guard (no bonus list — id is invariant).
 wowhead_item_slot_cache: Dict[int, tuple[Optional[int], Optional[str]]] = {}
+# Icons are raw JPEG bytes — the biggest per-entry payload of the Wowhead
+# caches, so they get a size cap (same eviction pattern as the tooltip JSON
+# cache below).
+WOWHEAD_ICON_CACHE_MAX_ENTRIES = 512
 wowhead_icon_cache: Dict[str, tuple[bytes, str]] = {}
 wowhead_tooltip_script_cache: Optional[bytes] = None
 
@@ -1215,6 +1218,14 @@ def wowhead_xml_url(item: str) -> Optional[str]:
     return f"https://www.wowhead.com/item={parsed['id']}?{query}"
 
 
+def _wowhead_xml_root(xml_text: str):
+    """Parse a Wowhead XML document, returning None on malformed input."""
+    try:
+        return ElementTree.fromstring(xml_text)
+    except ElementTree.ParseError:
+        return None
+
+
 def parse_wowhead_upgrade(xml_text: str, bonuses: Optional[List[str]] = None) -> Optional[Dict[str, Any]]:
     """{track, rank, item_level} for a Wowhead item XML.
 
@@ -1224,9 +1235,8 @@ def parse_wowhead_upgrade(xml_text: str, bonuses: Optional[List[str]] = None) ->
     present in two ladders (321 = Hero 6/6 *and* Myth 2/6, Wowhead answers
     hero).  The tooltip answer is the fallback, unchanged.
     """
-    try:
-        root = ElementTree.fromstring(xml_text)
-    except ElementTree.ParseError:
+    root = _wowhead_xml_root(xml_text)
+    if root is None:
         return None
     item = root.find("item")
     if item is None:
@@ -1258,9 +1268,8 @@ WOWHEAD_INV_SLOT_TWO_HAND = 17  # Wowhead <inventorySlot id="17">Two-Hand</inven
 
 def parse_wowhead_inventory_slot(xml_text: str) -> Optional[int]:
     """InventorySlot DBC id from a Wowhead item XML (17 = two-handed weapon)."""
-    try:
-        root = ElementTree.fromstring(xml_text)
-    except ElementTree.ParseError:
+    root = _wowhead_xml_root(xml_text)
+    if root is None:
         return None
     node = root.find("item/inventorySlot")
     if node is None:
@@ -1275,9 +1284,8 @@ def parse_wowhead_inventory_slot_name(xml_text: str) -> Optional[str]:
     Non-equip items ship ``<inventorySlot id="0"></inventorySlot>``; an empty
     name returns None and the client falls back to name-less mismatch wording.
     """
-    try:
-        root = ElementTree.fromstring(xml_text)
-    except ElementTree.ParseError:
+    root = _wowhead_xml_root(xml_text)
+    if root is None:
         return None
     node = root.find("item/inventorySlot")
     if node is None:
@@ -1293,9 +1301,8 @@ def parse_wowhead_quality(xml_text: str) -> Optional[int]:
     (js/core/items.js).  Returns None when the XML carries no quality node —
     the client resolver then falls back to lower-precedence sources.
     """
-    try:
-        root = ElementTree.fromstring(xml_text)
-    except ElementTree.ParseError:
+    root = _wowhead_xml_root(xml_text)
+    if root is None:
         return None
     node = root.find("item/quality")
     if node is None:
@@ -1312,9 +1319,8 @@ def parse_wowhead_name_and_level(xml_text: str) -> Optional[tuple]:
     ilvl of the SimC item string); None when the item carries no <level>.
     Returns None when there is no usable name.
     """
-    try:
-        root = ElementTree.fromstring(xml_text)
-    except ElementTree.ParseError:
+    root = _wowhead_xml_root(xml_text)
+    if root is None:
         return None
     name = (root.findtext("item/name") or "").strip()
     if not name:
@@ -1325,9 +1331,8 @@ def parse_wowhead_name_and_level(xml_text: str) -> Optional[tuple]:
 
 def parse_wowhead_icon_name(xml_text: str) -> Optional[str]:
     """Extract a safe icon name from a Wowhead item XML response."""
-    try:
-        root = ElementTree.fromstring(xml_text)
-    except ElementTree.ParseError:
+    root = _wowhead_xml_root(xml_text)
+    if root is None:
         return None
     icon_name = (root.findtext("item/icon") or "").strip().lower()
     return icon_name if re.fullmatch(r"[a-z0-9_]+", icon_name) else None
@@ -1368,6 +1373,10 @@ async def get_item_icon(item_id: int):
 
     media_type = icon_response.headers.get("content-type", "image/jpeg").split(";", 1)[0]
     image_bytes = icon_response.content
+    if len(wowhead_icon_cache) >= WOWHEAD_ICON_CACHE_MAX_ENTRIES:
+        # FIFO eviction: dict preserves insertion order, so the first key is
+        # the oldest cached icon.
+        del wowhead_icon_cache[next(iter(wowhead_icon_cache))]
     wowhead_icon_cache[cache_key] = (image_bytes, media_type)
     return Response(
         content=image_bytes,
@@ -1766,20 +1775,31 @@ async def get_stat_priorities():
     return load_stat_priorities()
 
 
+async def _wowhead_get(url: str) -> str:
+    """GET one Wowhead page and return its text.
+
+    Shared transport for the item-XML helpers below. Raises
+    ``httpx.HTTPError`` on transport/HTTP failure — callers decide whether
+    that is fatal (fetch_wowhead_upgrade) or fail-soft (the rest).
+    """
+    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers={"User-Agent": "simc-helper/1.0"}) as client:
+        response = await client.get(url)
+        response.raise_for_status()
+    return response.text
+
+
 async def fetch_wowhead_upgrade(item: str) -> Optional[Dict[str, Any]]:
     url = wowhead_xml_url(item)
     if not url:
         return None
     if url in wowhead_upgrade_cache:
         return wowhead_upgrade_cache[url]
-    async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers={"User-Agent": "simc-helper/1.0"}) as client:
-        response = await client.get(url)
-        response.raise_for_status()
+    xml_text = await _wowhead_get(url)
     identity = parse_simc_item_identity(item)
-    upgrade = parse_wowhead_upgrade(response.text, (identity or {}).get("bonuses"))
+    upgrade = parse_wowhead_upgrade(xml_text, (identity or {}).get("bonuses"))
     wowhead_upgrade_cache[url] = upgrade
-    wowhead_invslot_cache[url] = parse_wowhead_inventory_slot(response.text)
-    wowhead_quality_cache[url] = parse_wowhead_quality(response.text)
+    wowhead_invslot_cache[url] = parse_wowhead_inventory_slot(xml_text)
+    wowhead_quality_cache[url] = parse_wowhead_quality(xml_text)
     return upgrade
 
 
@@ -1796,13 +1816,11 @@ async def fetch_wowhead_name_and_level(item: str) -> Optional[tuple]:
     if url in wowhead_name_cache:
         return wowhead_name_cache[url]
     try:
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers={"User-Agent": "simc-helper/1.0"}) as client:
-            response = await client.get(url)
-            response.raise_for_status()
+        xml_text = await _wowhead_get(url)
     except httpx.HTTPError as exc:
         logger.warning("Wowhead name lookup failed for %s: %s", item, exc)
         return None
-    parsed = parse_wowhead_name_and_level(response.text)
+    parsed = parse_wowhead_name_and_level(xml_text)
     wowhead_name_cache[url] = parsed
     return parsed
 
@@ -1821,13 +1839,11 @@ async def fetch_wowhead_inventory_slot(item: str) -> Optional[int]:
     if url in wowhead_invslot_cache:
         return wowhead_invslot_cache[url]
     try:
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers={"User-Agent": "simc-helper/1.0"}) as client:
-            response = await client.get(url)
-            response.raise_for_status()
+        xml_text = await _wowhead_get(url)
     except httpx.HTTPError as exc:
         logger.warning("Wowhead inventory lookup failed for %s: %s", item, exc)
         return None
-    invslot = parse_wowhead_inventory_slot(response.text)
+    invslot = parse_wowhead_inventory_slot(xml_text)
     wowhead_invslot_cache[url] = invslot
     return invslot
 
@@ -1844,14 +1860,12 @@ async def fetch_wowhead_item_slot(item_id: int) -> tuple[Optional[int], Optional
         return wowhead_item_slot_cache[item_id]
     url = f"https://www.wowhead.com/item={item_id}?xml="
     try:
-        async with httpx.AsyncClient(timeout=8.0, follow_redirects=True, headers={"User-Agent": "simc-helper/1.0"}) as client:
-            response = await client.get(url)
-            response.raise_for_status()
+        xml_text = await _wowhead_get(url)
     except httpx.HTTPError as exc:
         logger.warning("Wowhead slot lookup failed for %s: %s", item_id, exc)
         return None, None
-    slot = (parse_wowhead_inventory_slot(response.text),
-            parse_wowhead_inventory_slot_name(response.text))
+    slot = (parse_wowhead_inventory_slot(xml_text),
+            parse_wowhead_inventory_slot_name(xml_text))
     wowhead_item_slot_cache[item_id] = slot
     return slot
 
@@ -2159,7 +2173,6 @@ async def get_wowhead_upgrades(payload: WowheadUpgradesRequest):
         raise HTTPException(status_code=400, detail="Too many items for Wowhead lookup")
 
     results = {}
-    errors = []
 
     async def lookup(item):
         try:
@@ -2207,7 +2220,7 @@ async def get_wowhead_upgrades(payload: WowheadUpgradesRequest):
             qualities[slot] = hits
 
     return {"status": "success", "gear_upgrades": results, "two_handed": two_handed,
-            "qualities": qualities, "errors": errors}
+            "qualities": qualities}
 
 async def hydrate_missing_item_names(items_by_slot: Dict[str, List[str]],
                                      item_names: Dict[str, str]) -> None:
@@ -3119,8 +3132,6 @@ async def get_report_url(task_id: str = Query(...), user_id: str = Depends(requi
     cannot derive from ``task_id`` alone. Explicit task ids are ownership-
     checked (t_2f386596): a non-owner gets the same 404 as not-found.
     """
-    from urllib.parse import quote
-
     task_dir = _find_task_report_dir(task_id)
     if not task_dir or not os.path.isdir(task_dir):
         raise HTTPException(status_code=404, detail="Report not found")
@@ -3144,7 +3155,6 @@ def _history_report_url(report_path: Optional[str]) -> Optional[str]:
     run dirs). Exposure equals the ``/reports`` mount — no new surface."""
     if not report_path:
         return None
-    from urllib.parse import quote
 
     abs_path = os.path.normpath(os.path.join(os.path.abspath(REPORTS_DIR), report_path))
     if not abs_path.startswith(os.path.abspath(REPORTS_DIR) + os.sep):
@@ -3197,22 +3207,17 @@ async def get_history_run(
 
 @app.get("/inputs/{file_name}")
 async def get_input_file(file_name: str, _: str = Depends(require_session_or_cluster)):
-    from fastapi.responses import FileResponse
-
     if file_name == "char_simc_addon.txt":
-        file_path = _safe_child_path(os.path.abspath("."), file_name)
+        file_path = safe_child_path(os.path.abspath("."), file_name)
     elif file_name.endswith(".simc"):
         input_id = file_name[:-5]
         validate_safe_id(input_id, "input id")
-        file_path = _safe_child_path(INPUTS_DIR, file_name)
+        file_path = safe_child_path(INPUTS_DIR, file_name)
     else:
         raise HTTPException(status_code=404)
     if os.path.exists(file_path):
         return FileResponse(file_path)
     raise HTTPException(status_code=404)
-
-def _safe_child_path(parent_dir: str, child_name: str) -> str:
-    return safe_child_path(parent_dir, child_name)
 
 
 def _user_report_dir(user_id: str) -> str:
@@ -3425,7 +3430,7 @@ async def worker_upload_file(
     user_dir = _user_report_dir(task_user_map.get(task_id, ""))
     dest_dir = _task_report_dir(user_dir, task_id)
     os.makedirs(dest_dir, exist_ok=True)
-    dest_path = _safe_child_path(dest_dir, file_name)
+    dest_path = safe_child_path(dest_dir, file_name)
     with open(dest_path, "wb") as f: f.write(await file.read())
     if file_name == "artifacts.zip":
         _extract_zip_safely(dest_path, dest_dir)

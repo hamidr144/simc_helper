@@ -13,8 +13,8 @@
   document.documentElement.dataset.pal=window.__pref==='system'
     ?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):window.__pref;})();
   </script>
-  <link rel="stylesheet" href="static/css/tokens.css?v=red3-5">
-  <link rel="stylesheet" href="static/css/setup.css?v=red3-21">
+  <link rel="stylesheet" href="static/css/tokens.css?v=red3-7">
+  <link rel="stylesheet" href="static/css/setup.css?v=red3-23">
   <link rel="stylesheet" href="static/css/run.css?v=red3-6">
 </head>
 <body>
@@ -27,7 +27,7 @@
   <span id="season-chip" class="season-chip" title="Loading season..."></span>
   <div id="char-chip"></div>
   <span style="margin-left:auto"></span>
-  <span id="worker-status" class="status-chip status-unknown" role="status">worker: checking...</span>
+  <span id="worker-status" class="status-chip status-unknown" role="status" title="Sign in to see worker status"><span id="worker-status-text">worker: -</span></span>
   <span class="pal">
     <span class="seg" role="radiogroup" aria-label="Theme">
       <button type="button" role="radio" data-th="system" aria-checked="false">System</button><button
@@ -121,6 +121,9 @@
         <select id="armory-realm" class="armory-realm-select" title="Realm" disabled hidden>
           <option value="" selected>Select realm…</option>
         </select>
+        <label class="sr-only" for="realm-filter">Filter realms</label>
+        <input id="realm-filter" class="history-filter realm-filter" type="search"
+          placeholder="Filter realms…" autocomplete="off" hidden>
         <label class="sr-only" for="armory-region">Armory region</label>
         <select id="armory-region" class="armory-region-select" title="Armory region">
           <option value="eu" selected>EU</option>
@@ -145,7 +148,7 @@
       <div id="enhancement-options" class="enh-trio">
         <details class="enh-section" data-enh-group="Gems" open><summary>Gems</summary><div class="enh-body"></div></details>
         <details class="enh-section" data-enh-group="Enchantments" open><summary>Enchantments</summary><div class="enh-body"></div></details>
-        <details class="enh-section" data-enh-group="Augurnium" open><summary>Augurnium</summary><div class="enh-body"></div></details>
+        <details class="enh-section" data-enh-group="Augurnium" open><summary>Embellishments</summary><div class="enh-body"></div></details>
       </div>
     </div>
   </section>
@@ -163,7 +166,7 @@
   </div>
 </main>
 
-<script type="module" src="static/js/pages/setup.js?v=red3-9"></script>
+<script type="module" src="static/js/pages/setup.js?v=red3-14"></script>
 <noscript>
   <p class="noscript-warning">This application requires JavaScript to function.</p>
 </noscript>
