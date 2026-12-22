@@ -289,9 +289,6 @@ docker compose up -d
 # Start with 3 workers
 docker compose up -d --scale simc-worker=3
 
-# Start with Redis (optional profile)
-docker compose --profile redis up -d
-
 # Stop everything
 docker compose down
 ```
@@ -315,7 +312,6 @@ docker buildx build --platform linux/amd64,linux/arm64 \
 | **Environment variables** | `HOST`, `PORT`, `ADMIN_TOKEN`, `CLUSTER_SECRET`, `SIMC_PATH`, `SIMC_HELPER_DEV_MODE`, etc. |
 | **Named volumes** | `simc-data`, `simc-logs`, `simc-inputs` for persistent state |
 | **Multi-arch** | Supports `linux/amd64` and `linux/arm64` via buildx |
-| **Optional Redis** | Commented-out service enabled via `--profile redis` |
 
 ## Deployment
 
